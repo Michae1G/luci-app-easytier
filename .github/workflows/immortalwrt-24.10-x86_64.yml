@@ -90,20 +90,16 @@ jobs:
       - name: Collect ipk
         run: |
           mkdir -p out
-          find sdk/bin/packages -name '*.ipk' -exec cp -v {} out/ \;
+          # 只挑目标包，不带 lua/luci-compat 等依赖 ipk
+          for pat in 'easytier_2' 'easytier-noweb_2' 'luci-app-easytier_' 'luci-i18n-easytier-zh-cn_'; do
+            find sdk/bin/packages -name "${pat}*.ipk" -exec cp -v {} out/ \;
+          done
           ls -lh out/
           test -f out/luci-app-easytier_*.ipk || { echo "::error::luci-app-easytier ipk not found"; exit 1; }
-
-      - name: Package zip
-        run: |
-          VER=$(awk -F= '/^EASYTIER_VERSION=/{print $2}' version.mk)
-          ( cd out && zip -j "../EasyTier-${VER}-x86_64-ImmortalWrt-${IWRT_VERSION}.zip" *.ipk )
-          ls -lh EasyTier-*.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: EasyTier-x86_64-ImmortalWrt-${{ env.IWRT_VERSION }}
-          path: |
-            EasyTier-*.zip
-            out/*.ipk
+          path: out/*.ipk
+          compression-level: 6
