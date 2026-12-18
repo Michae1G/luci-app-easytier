@@ -50,16 +50,26 @@ jobs:
           EOF
           chmod +x luci-app-easytier/root/etc/uci-defaults/luci-i18n-easytier-zh-cn
 
-      - name: Download ImmortalWrt SDK (x86_64)
+      - name: Download ImmortalWrt SDK (x86_64, mirror-first)
         run: |
-          BASE="https://downloads.immortalwrt.org/releases/${IWRT_VERSION}/targets/x86/64"
-          NAME=$(curl -sfL "$BASE/" | grep -oE 'immortalwrt-sdk-[0-9.]+-x86-64_gcc-[0-9.]+_musl\.Linux-x86_64\.tar\.zst' | head -1)
+          PATH_SUFFIX="releases/${IWRT_VERSION}/targets/x86/64"
+          BASE="https://downloads.immortalwrt.org/${PATH_SUFFIX}"
+          NAME=$(curl -sfL --max-time 30 "$BASE/" | grep -oE 'immortalwrt-sdk-[0-9.]+-x86-64_gcc-[0-9.]+_musl\.Linux-x86_64\.tar\.zst' | head -1)
           if [ -z "$NAME" ]; then
-            echo "::error::Cannot find SDK filename for ${IWRT_VERSION}"
-            exit 1
+            NAME="immortalwrt-sdk-${IWRT_VERSION}-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
           fi
           echo "SDK file: $NAME"
-          wget -q "$BASE/$NAME" -O sdk.tar.zst
+          OK=0
+          for M in "https://mirror.nju.edu.cn/immortalwrt" "https://mirrors.bfsu.edu.cn/immortalwrt" "https://downloads.immortalwrt.org"; do
+            echo "::group::try $M"
+            if wget -q --timeout=30 --tries=2 "$M/$PATH_SUFFIX/$NAME" -O sdk.tar.zst && [ -s sdk.tar.zst ]; then
+              SZ=$(stat -c%s sdk.tar.zst)
+              if [ "$SZ" -gt 10000000 ]; then echo "OK from $M ($SZ bytes)"; OK=1; else echo "too small, retry"; fi
+            fi
+            echo "::endgroup::"
+            [ "$OK" = "1" ] && break
+          done
+          [ "$OK" = "1" ] || { echo "::error::All SDK mirrors failed"; exit 1; }
           tar -I zstd -xf sdk.tar.zst
           mv immortalwrt-sdk-* sdk
 
