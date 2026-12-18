@@ -1,0 +1,53 @@
+name: Publish-Artifact-To-Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '要发布的 Actions Run ID'
+        required: true
+        default: '50218744131'
+      tag:
+        description: 'Release 标签名'
+        required: true
+        default: 'v2.7.0-iwrt24.10.7-x86_64'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact from previous run
+        uses: actions/download-artifact@v4
+        with:
+          name: EasyTier-x86_64-ImmortalWrt-24.10.7
+          run-id: ${{ github.event.inputs.run_id }}
+          path: pkgs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: List packages
+        run: ls -lhR pkgs
+
+      - name: Zip packages
+        run: |
+          find pkgs -name '*.ipk' -print0 | xargs -0 zip -j EasyTier-2.7.0-x86_64-ImmortalWrt-24.10.7.zip
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag }}
+          name: EasyTier 2.7.0 - ImmortalWrt 24.10.7 x86_64 (ipk)
+          body: |
+            针对 ImmortalWrt 24.10.7 (opkg) 编译的 EasyTier 安装包。
+
+            - easytier_*.ipk — 核心程序（含 web 控制台）
+            - easytier-noweb_*.ipk — 核心程序（不含 web，体积小）
+            - luci-app-easytier_*.ipk — LuCI 管理界面
+            - luci-i18n-easytier-zh-cn_*.ipk — 简体中文语言包
+
+            安装顺序：opkg update && opkg install easytier_*.ipk luci-app-easytier_*.ipk luci-i18n-easytier-zh-cn_*.ipk
+          files: |
+            EasyTier-2.7.0-x86_64-ImmortalWrt-24.10.7.zip
+            pkgs/**/*.ipk
